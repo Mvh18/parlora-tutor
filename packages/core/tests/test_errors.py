@@ -15,6 +15,7 @@ pytestmark = pytest.mark.unit
         errors.InvalidLearnerRef,
         errors.InvalidSessionSettings,
         errors.InvalidAudio,
+        errors.InvalidPacing,
         errors.LanguageModelError,
     ],
 )
@@ -31,6 +32,7 @@ def test_every_error_is_a_domain_error(error: type[errors.DomainError]) -> None:
         errors.InvalidLearnerRef,
         errors.InvalidSessionSettings,
         errors.InvalidAudio,
+        errors.InvalidPacing,
     ],
 )
 def test_invalid_values_are_value_errors(error: type[errors.DomainError]) -> None:
