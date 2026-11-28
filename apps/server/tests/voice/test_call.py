@@ -109,6 +109,38 @@ def test_an_offer_is_answered_and_the_call_closes_cleanly() -> None:
     assert "m=audio" in answer.sdp
 
 
+@pytest.mark.slow
+def test_the_call_starts_with_the_prompt_of_the_sessions_level_and_topic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from parlora_server.voice import call as call_module
+    from parlora_server.voice.pipeline import build_pipeline as real_build
+    from parlora_server.voice.prompts import compose_prompt
+
+    used: list[str] = []
+
+    def build(**kwargs: Any) -> Any:
+        used.append(kwargs["system_prompt"])
+        return real_build(**kwargs)
+
+    monkeypatch.setattr(call_module, "build_pipeline", build)
+    starter = WebRTCCallStarter(fake_runtime(), Settings(_env_file=None))
+    ended = asyncio.Event()
+
+    async def scenario() -> None:
+        peer, offer = await browser_offer()
+        try:
+            call, _ = await starter(offer, SESSION, CallHooks(lambda: None, ended.set))
+            await call.close()
+            await asyncio.wait_for(ended.wait(), timeout=10)
+        finally:
+            await peer.close()
+
+    asyncio.run(scenario())
+
+    assert used == [compose_prompt(EN, CefrLevel.B1, "Weekend plans")]
+
+
 def test_an_unusable_offer_is_invalid_without_quoting_it() -> None:
     starter = WebRTCCallStarter(fake_runtime(), Settings(_env_file=None))
     hooks = CallHooks(activity=lambda: None, ended=lambda: None)

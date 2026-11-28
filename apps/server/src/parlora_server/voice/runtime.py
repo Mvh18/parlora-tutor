@@ -3,7 +3,8 @@
 Each voice dependency (`stt`, `tts`, `llm`, `vad`) has a loader that loads it and
 runs one warm-up inference, so the first turn of the first call does not pay for
 a cold start (ADR 0009: 5-15 s); the language model's warm-up also leaves the
-conversation prompt of the warm-up language in Ollama's prompt cache. Loaders
+shared conversation rules of the warm-up language in Ollama's prompt cache, the
+start every call's prompt shares (level block and topic come after it). Loaders
 run one after another in the background while the server already answers
 liveness; readiness reports each one as `loading`, `ok` or `failed`, or
 `disabled` when voice is off (no GPU, CI).

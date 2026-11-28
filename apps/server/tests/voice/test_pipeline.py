@@ -22,10 +22,12 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.tests.utils import SleepFrame, run_test
 
 from parlora_core.audio import AudioChunk
+from parlora_core.cefr import CefrLevel
 from parlora_core.languages import LanguageCode
 from parlora_core.ports import Message
 from parlora_server.config import Settings, VadSettings
 from parlora_server.voice import pipeline as voice
+from parlora_server.voice.prompts import compose_prompt
 
 pytestmark = pytest.mark.unit
 
@@ -78,6 +80,7 @@ class Call:
     llm: FakeLanguageModel = field(default_factory=FakeLanguageModel)
     tts: FakeTextToSpeech = field(default_factory=FakeTextToSpeech)
     turn: ScriptedTurn = field(default_factory=lambda: ScriptedTurn([1]))
+    prompt: str = PROMPT
 
     def run(self, frames: Sequence[Frame]) -> Sequence[Frame]:
         built = voice.build_pipeline(
@@ -86,7 +89,7 @@ class Call:
             models=voice.VoiceModels(self.stt, self.llm, self.tts),
             settings=Settings(_env_file=None),
             language=EN,
-            system_prompt=PROMPT,
+            system_prompt=self.prompt,
             vad=None,
             turn_analyzer=self.turn,
         )
@@ -109,6 +112,18 @@ def test_one_turn_goes_from_speech_to_bot_audio() -> None:
     ]
     assert call.tts.texts, "the reply reaches text-to-speech"
     assert any(isinstance(f, TTSAudioRawFrame) for f in down), "bot audio reaches the output"
+
+
+def test_the_composed_system_prompt_is_identical_in_every_turn_of_the_call() -> None:
+    prompt = compose_prompt(EN, CefrLevel.A2, "Weekend plans")
+    call = Call(prompt=prompt)
+    one_turn = [*utterance(), *audio(200, loud=False), SleepFrame(0.5)]
+
+    call.run([*one_turn, *one_turn, *one_turn])
+
+    assert len(call.llm.calls) == 3
+    assert [request[0] for request in call.llm.calls] == [Message("system", prompt)] * 3
+    assert len(call.llm.calls[2]) > len(call.llm.calls[0]), "the history grows, the prompt does not"
 
 
 def test_a_pause_inside_a_sentence_stays_one_turn() -> None:
