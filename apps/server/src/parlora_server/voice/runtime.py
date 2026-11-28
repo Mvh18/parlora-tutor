@@ -22,7 +22,9 @@ from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 
 from parlora_core.audio import AudioChunk
+from parlora_core.cefr import CefrLevel
 from parlora_core.languages import LanguageCode
+from parlora_core.pacing import pacing_for
 from parlora_core.ports import LanguageModel, SpeechToText, TextToSpeech
 from parlora_server.config import Settings
 from parlora_server.voice.pipeline import VoiceModels, silero_vad, smart_turn
@@ -33,10 +35,12 @@ logger = logging.getLogger(__name__)
 CheckState = Literal["ok", "loading", "failed", "disabled"]
 VOICE_CHECKS = ("stt", "tts", "llm", "vad")
 Loader = Callable[[], Awaitable[Any]]
-# Per call: a fresh VAD and turn analyser, since both keep the state of the audio.
-Analysers = Callable[[], tuple[VADAnalyzer, BaseTurnAnalyzer]]
+# Per call: a fresh VAD and turn analyser, since both keep the state of the audio;
+# the argument is the call's turn-end fallback in seconds.
+Analysers = Callable[[float], tuple[VADAnalyzer, BaseTurnAnalyzer]]
 
 WARM_UP_LANGUAGE = LanguageCode("en")
+WARM_UP_FALLBACK_SECS = pacing_for(CefrLevel.B2).fallback_secs
 
 
 class VoiceRuntime:
@@ -81,9 +85,9 @@ class VoiceRuntime:
             stt=self.component("stt"), llm=self.component("llm"), tts=self.component("tts")
         )
 
-    def analysers(self) -> tuple[VADAnalyzer, BaseTurnAnalyzer]:
+    def analysers(self, fallback_secs: float) -> tuple[VADAnalyzer, BaseTurnAnalyzer]:
         factory: Analysers = self.component("vad")
-        return factory()
+        return factory(fallback_secs)
 
     async def load(self) -> None:
         if not self.enabled:
@@ -144,11 +148,11 @@ def default_loaders(settings: Settings) -> dict[str, Loader]:
         return model
 
     async def vad() -> Analysers:
-        def analysers() -> tuple[VADAnalyzer, BaseTurnAnalyzer]:
-            return silero_vad(settings.vad), smart_turn(settings.vad)
+        def analysers(fallback_secs: float) -> tuple[VADAnalyzer, BaseTurnAnalyzer]:
+            return silero_vad(settings.vad), smart_turn(fallback_secs)
 
         # Building them once downloads and loads both ONNX models.
-        await asyncio.to_thread(analysers)
+        await asyncio.to_thread(analysers, WARM_UP_FALLBACK_SECS)
         return analysers
 
     return {"stt": stt, "tts": tts, "llm": llm, "vad": vad}

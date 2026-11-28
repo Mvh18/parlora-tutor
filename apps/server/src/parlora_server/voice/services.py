@@ -11,7 +11,8 @@ module and the pipeline builder only.
   call; every streamed chunk is pushed as it arrives.
 - `TextToSpeechService`: the streamed reply is cut into clauses
   (`ClauseTextAggregator`), cleaned of markdown and emojis, and each clause becomes
-  one `TextToSpeech.stream_speech` call whose audio is resampled to the output rate.
+  one `TextToSpeech.stream_speech` call, at the call's current speech speed, whose
+  audio is resampled to the output rate.
 
 Model failures (`DomainError`) become Pipecat error frames; transcripts and replies
 are never logged here.
@@ -42,9 +43,11 @@ from pipecat.utils.types import is_given
 from parlora_core.audio import AudioChunk
 from parlora_core.errors import DomainError
 from parlora_core.languages import LanguageCode
+from parlora_core.pacing import Pacing
 from parlora_core.ports import LanguageModel, Message, SpeechToText, TextToSpeech
 from parlora_core.speech import spoken_text
 from parlora_server.voice.aggregator import ClauseTextAggregator
+from parlora_server.voice.pacing import CallPacing
 
 
 def complete[S](settings: S) -> S:
@@ -161,7 +164,13 @@ class TextToSpeechService(TTSService):
     """Speaks the reply clause by clause through the `TextToSpeech` port."""
 
     def __init__(
-        self, tts: TextToSpeech, *, language: LanguageCode, voice: str, **kwargs: Any
+        self,
+        tts: TextToSpeech,
+        *,
+        language: LanguageCode,
+        voice: str,
+        pacing: CallPacing | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(
             push_start_frame=True,
@@ -176,6 +185,8 @@ class TextToSpeechService(TTSService):
         self._tts = tts
         self._language = language
         self._voice = voice
+        # Without a call's pacing the voice speaks at its natural speed.
+        self._pacing = pacing or CallPacing(Pacing(1.0, 2.0))
 
     def can_generate_metrics(self) -> bool:
         return True
@@ -186,7 +197,7 @@ class TextToSpeechService(TTSService):
         await self.start_tts_usage_metrics(text)
         try:
             async for chunk in self._tts.stream_speech(
-                text, language=self._language, voice=self._voice
+                text, language=self._language, voice=self._voice, speed=self._pacing.speed
             ):
                 await self.stop_ttfb_metrics()
                 audio = await self._resampler.resample(

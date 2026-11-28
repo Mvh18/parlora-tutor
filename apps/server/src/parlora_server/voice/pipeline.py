@@ -7,8 +7,9 @@ transport in → STT service → user aggregator (Silero VAD, Smart Turn v3)
 
 Silero VAD marks speech with a short `stop_secs`; Smart Turn v3, local on the CPU,
 decides whether the learner has finished, and its `stop_secs` is the fallback: after
-that much silence the turn ends even when the model is unsure. Learner speech while
-the tutor talks interrupts it (Pipecat's default turn start strategies). The
+that much silence (set by the call's level) the turn ends even when the model is
+unsure. Learner speech while the tutor talks interrupts it (Pipecat's default turn
+start strategies). Each clause is spoken at the call's current speed. The
 conversation context starts with the system prompt of the call's language.
 """
 
@@ -31,6 +32,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from parlora_core.languages import LanguageCode
 from parlora_core.ports import LanguageModel, SpeechToText, TextToSpeech
 from parlora_server.config import Settings, VadSettings
+from parlora_server.voice.pacing import CallPacing
 from parlora_server.voice.services import (
     LanguageModelService,
     SpeechToTextService,
@@ -53,11 +55,12 @@ def silero_vad(settings: VadSettings) -> VADAnalyzer:
     return SileroVADAnalyzer(params=vad_params(settings))
 
 
-def smart_turn(settings: VadSettings) -> BaseTurnAnalyzer:
+def smart_turn(fallback_secs: float) -> BaseTurnAnalyzer:
+    """Smart Turn v3; `fallback_secs` of silence end a turn it is unsure about."""
     from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
     from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 
-    return LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=settings.turn_fallback_secs))
+    return LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=fallback_secs))
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class CallPipeline:
     pipeline: Pipeline
     context: LLMContext
     tts: TextToSpeechService
+    pacing: CallPacing
 
 
 def build_pipeline(
@@ -86,6 +90,7 @@ def build_pipeline(
     settings: Settings,
     language: LanguageCode,
     system_prompt: str,
+    pacing: CallPacing,
     vad: VADAnalyzer | None,
     turn_analyzer: BaseTurnAnalyzer,
 ) -> CallPipeline:
@@ -100,7 +105,9 @@ def build_pipeline(
             ),
         ),
     )
-    tts = TextToSpeechService(models.tts, language=language, voice=settings.tts.voice)
+    tts = TextToSpeechService(
+        models.tts, language=language, voice=settings.tts.voice, pacing=pacing
+    )
     pipeline = Pipeline(
         [
             transport_in,
@@ -112,4 +119,4 @@ def build_pipeline(
             aggregators.assistant(),
         ]
     )
-    return CallPipeline(pipeline, context, tts)
+    return CallPipeline(pipeline, context, tts, pacing)

@@ -38,6 +38,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from parlora_core.cefr import CefrLevel
+from parlora_core.pacing import pacing_for
 from scripts.bench.common.budgets import exit_code
 from scripts.bench.common.call import (
     DEFAULT_THRESHOLD,
@@ -51,6 +53,7 @@ from scripts.bench.common.schema import build_result
 from scripts.bench.host import OLLAMA, collect_machine, ollama_version
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic" / "stt"
+BENCH_LEVEL = CefrLevel.B1  # the call's level: it sets the speech speed and turn fallback
 RTVI_LABEL = "rtvi-ai"
 SEND_RATE = 48_000
 FRAME_SAMPLES = 960  # 20 ms at 48 kHz, as a browser sends
@@ -184,7 +187,6 @@ async def run_call(
 ) -> tuple[list[ClientTurn], _Captured, Any]:
     from aiortc import RTCPeerConnection, RTCSessionDescription
 
-    from parlora_core.cefr import CefrLevel
     from parlora_core.languages import LanguageCode
     from parlora_core.learner import LearnerRef
     from parlora_core.session import SessionSettings
@@ -231,7 +233,7 @@ async def run_call(
             LearnerRef("ephemeral:bench"),
             LanguageCode("en"),
             LanguageCode("en"),
-            CefrLevel.B1,
+            BENCH_LEVEL,
             "Everyday life",
         )
         ended = asyncio.Event()
@@ -294,7 +296,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "tts_provider": settings.tts.provider,
             "tts_voice": settings.tts.voice,
             "vad_stop_secs": settings.vad.stop_secs,
-            "turn_fallback_secs": settings.vad.turn_fallback_secs,
+            "turn_fallback_secs": pacing_for(BENCH_LEVEL).fallback_secs,
+            "speech_speed": pacing_for(BENCH_LEVEL).speed,
             "fixtures": len(fixtures),
             "quiet_gap_s": args.gap,
             "turn_timeout_s": args.turn_timeout,

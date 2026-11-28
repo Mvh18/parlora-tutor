@@ -41,19 +41,24 @@ SESSION = SessionSettings(LearnerRef("ephemeral:test"), EN, EN, CefrLevel.B1, "W
 
 
 class AlwaysComplete(BaseSmartTurn):
-    def __init__(self) -> None:
-        super().__init__(params=SmartTurnParams(stop_secs=3.0))
+    def __init__(self, fallback_secs: float = 3.0) -> None:
+        super().__init__(params=SmartTurnParams(stop_secs=fallback_secs))
 
     def _predict_endpoint(self, audio_array: Any) -> dict[str, Any]:
         return {"prediction": 1, "probability": 1.0}
 
 
-def fake_runtime() -> VoiceRuntime:
+def fake_runtime(requested_fallbacks: list[float] | None = None) -> VoiceRuntime:
+    def analysers(fallback_secs: float) -> tuple[Any, Any]:
+        if requested_fallbacks is not None:
+            requested_fallbacks.append(fallback_secs)
+        return None, AlwaysComplete(fallback_secs)
+
     components: dict[str, Any] = {
         "stt": FakeSpeechToText(),
         "llm": FakeLanguageModel(),
         "tts": FakeTextToSpeech(),
-        "vad": lambda: (None, AlwaysComplete()),
+        "vad": analysers,
     }
 
     def loader(name: str) -> Any:
@@ -81,6 +86,40 @@ def test_the_pipeline_reports_ttfb_and_usage_metrics_at_the_call_rates() -> None
     # Usage metrics carry each clause's length, which the turn observer logs.
     assert (params.enable_metrics, params.enable_usage_metrics) == (True, True)
     assert (params.audio_in_sample_rate, params.audio_out_sample_rate) == (16_000, 24_000)
+
+
+def test_the_runtime_builds_the_analysers_for_the_requested_fallback() -> None:
+    requested: list[float] = []
+    runtime = fake_runtime(requested)
+
+    _, turn = runtime.analysers(2.5)
+
+    assert requested == [2.5]
+    assert turn.params.stop_secs == 2.5  # type: ignore[attr-defined]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("level", "fallback_secs"), [(CefrLevel.A1, 3.0), (CefrLevel.B2, 2.0)])
+def test_each_call_waits_the_turn_fallback_of_its_level(
+    level: CefrLevel, fallback_secs: float
+) -> None:
+    requested: list[float] = []
+    starter = WebRTCCallStarter(fake_runtime(requested), Settings(_env_file=None))
+    session = SessionSettings(LearnerRef("ephemeral:test"), EN, EN, level, "Weekend plans")
+    ended = asyncio.Event()
+
+    async def scenario() -> None:
+        peer, offer = await browser_offer()
+        try:
+            call, _ = await starter(offer, session, CallHooks(lambda: None, ended.set))
+            await call.close()
+            await asyncio.wait_for(ended.wait(), timeout=10)
+        finally:
+            await peer.close()
+
+    asyncio.run(scenario())
+
+    assert requested == [fallback_secs]
 
 
 @pytest.mark.slow

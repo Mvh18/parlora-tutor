@@ -43,11 +43,13 @@ class FakeTextToSpeech:
     audio: AudioChunk = SPEECH
     error: DomainError | None = None
     texts: list[str] = field(default_factory=list)
+    speeds: list[float] = field(default_factory=list)
 
     async def stream_speech(
         self, text: str, *, language: LanguageCode, voice: str, speed: float = 1.0
     ) -> AsyncIterator[AudioChunk]:
         self.texts.append(text)
+        self.speeds.append(speed)
         if self.error is not None:
             raise self.error
         yield self.audio

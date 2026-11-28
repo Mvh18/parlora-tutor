@@ -113,7 +113,7 @@ def test_silero_vad_takes_the_settings() -> None:
     assert vad.params.confidence == 0.6
 
 
-def test_smart_turn_falls_back_after_the_configured_silence() -> None:
-    analyser = voice.smart_turn(VadSettings(turn_fallback_secs=2.5))
+def test_smart_turn_falls_back_after_the_given_silence() -> None:
+    analyser = voice.smart_turn(2.5)
 
     assert analyser.params.stop_secs == 2.5  # type: ignore[attr-defined]
