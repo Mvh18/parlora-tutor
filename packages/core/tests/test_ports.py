@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import json
 import subprocess
 import sys
@@ -59,7 +60,7 @@ async def _streaming_fakes() -> None:
 
     class FakeTts:
         async def stream_speech(
-            self, text: str, *, language: LanguageCode, voice: str
+            self, text: str, *, language: LanguageCode, voice: str, speed: float = 1.0
         ) -> AsyncIterator[AudioChunk]:
             yield AudioChunk(b"\0\0" * len(text), 16_000)
 
@@ -75,3 +76,12 @@ async def _streaming_fakes() -> None:
     assert transcript.audio_s == 0.1
     assert reply == "Hello"
     assert audio[0].duration_s == pytest.approx(5 / 16_000)
+
+
+def test_text_to_speech_takes_a_keyword_speed_defaulting_to_one() -> None:
+    parameters = inspect.signature(ports.TextToSpeech.stream_speech).parameters
+
+    assert list(parameters) == ["self", "text", "language", "voice", "speed"]
+    for name in ("language", "voice", "speed"):
+        assert parameters[name].kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameters["speed"].default == 1.0
