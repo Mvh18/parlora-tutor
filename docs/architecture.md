@@ -62,10 +62,17 @@ models ([ADR 0006](adr/0006-hexagonal-domain-core.md)):
   language ports stream: `SpeechToText.transcribe` takes an `AudioChunk` of
   16-bit PCM and returns a `Transcript`, `LanguageModel.stream_reply` yields
   text as the model writes, and `TextToSpeech.stream_speech` yields audio
-  chunks, so a reply is spoken before it is complete.
+  chunks, so a reply is spoken before it is complete. Each speech request
+  carries its own `speed` (1.0 is natural), so calls never affect each other.
 - **Speech rules** in `parlora_core.speech` decide when a streamed reply can be
   spoken (the first clause of 3–12 words, then whole sentences) and strip
   markdown and emojis from what the voice reads.
+- **Pacing** in `parlora_core.pacing` maps each CEFR level to a speech speed
+  and a turn-end fallback (the silence after which a turn ends even if the turn
+  detector is unsure): A1 speaks at 0.85x and waits 3.0 s, B2 and above speak at
+  1.0x and wait 2.0 s. `Pacing.slower()` and `faster()` step the speed by 0.1
+  within 0.7-1.2x for spoken requests. The values are a domain rule tuned on
+  real calls, not deployment settings.
 - **Adapters** in `parlora_server.adapters` implement the ports with real
   technology (faster-whisper, Ollama, Kokoro, PostgreSQL).
 
