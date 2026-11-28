@@ -124,7 +124,11 @@ class VoiceSettings(BaseModel):
 
 
 class VadSettings(BaseModel):
-    """Turn detection: Silero VAD finds speech, Smart Turn v3 decides the turn has ended."""
+    """Turn detection: Silero VAD finds speech, Smart Turn v3 decides the turn has ended.
+
+    The silence after which an unsure turn ends anyway depends on the learner's level
+    (`parlora_core.pacing`), not on a setting.
+    """
 
     model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
@@ -145,15 +149,6 @@ class VadSettings(BaseModel):
     )
     min_volume: float = Field(
         default=0.6, ge=0, le=1, description="Minimum volume for a frame to count as speech."
-    )
-    turn_fallback_secs: float = Field(
-        # Measured 2026-11-15: Smart Turn judges about 4 in 10 learner pauses
-        # unfinished with low probability (0.01-0.32); 1.5 s cut learners while
-        # they were thinking, 3 s felt stuck. 2 s is the chosen compromise (9.2).
-        default=2.0,
-        gt=0,
-        le=10,
-        description="Silence, in seconds, after which a turn ends even if Smart Turn is unsure.",
     )
 
 

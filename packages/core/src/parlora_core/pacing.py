@@ -6,7 +6,10 @@ turn ends even when the turn detector is unsure). `Pacing` also steps the speed
 for "slower" and "faster" requests, always inside `MIN_SPEED`-`MAX_SPEED`.
 
 The values are starting points, tuned on real calls; changing one is a code
-change with a test, not a deployment setting.
+change with a test, not a deployment setting. The 2.0 s fallback of B2 and above is
+the measurement of 2026-11-15: Smart Turn judged about 4 in 10 learner pauses
+unfinished with low probability (0.01-0.32), and 1.5 s cut learners while they
+were thinking while 3 s felt stuck.
 """
 
 import math
