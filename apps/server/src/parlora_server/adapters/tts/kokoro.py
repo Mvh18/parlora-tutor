@@ -29,6 +29,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
 import shutil
 import subprocess
@@ -48,6 +49,9 @@ logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24_000
 MAX_TOKENS = 510
+# Speech speeds Kokoro handles well; the pacing policy stays well inside them.
+MIN_SPEED = 0.5
+MAX_SPEED = 2.0
 DEFAULT_VOICE = "af_heart"
 ENGLISH = LanguageCode("en")
 
@@ -338,11 +342,15 @@ class Kokoro:
             )
         return phonemes, oov
 
-    def synthesize(self, text: str, voice: str | None = None) -> Speech:
+    def synthesize(self, text: str, voice: str | None = None, speed: float | None = None) -> Speech:
+        """Speak `text`; `speed` (default: the instance's) applies to this request only."""
         np = self._np
         voice = voice or self.voice
         if voice not in self.voices.files:
             raise ValueError(f"unknown Kokoro voice {voice!r}")
+        speed = self.speed if speed is None else speed
+        if not (math.isfinite(speed) and MIN_SPEED <= speed <= MAX_SPEED):
+            raise ValueError(f"speed {speed!r} is outside {MIN_SPEED}-{MAX_SPEED}")
         phonemes, oov = self.phonemize(text)
         ids = [self.vocab[p] for p in phonemes if p in self.vocab]
         if len(ids) > MAX_TOKENS:
@@ -350,7 +358,7 @@ class Kokoro:
         inputs = {
             "tokens": np.array([[0, *ids, 0]], dtype=np.int64),
             "style": np.asarray(self.voices[voice][len(ids)], dtype=np.float32),
-            "speed": np.array([self.speed], dtype=np.float32),
+            "speed": np.array([speed], dtype=np.float32),
         }
         before = self.provider
         audio = self.session.run(None, inputs)[0].astype(np.float32).reshape(-1)
@@ -394,16 +402,16 @@ class KokoroTextToSpeech:
         return self._kokoro.provider
 
     async def stream_speech(
-        self, text: str, *, language: LanguageCode, voice: str
+        self, text: str, *, language: LanguageCode, voice: str, speed: float = 1.0
     ) -> AsyncIterator[AudioChunk]:
         if language != ENGLISH:
             raise UnsupportedLanguage(f"Kokoro speaks only {ENGLISH}, not {language}")
         if not text.strip():
             return
-        speech = await asyncio.to_thread(self._synthesize, text, voice)
+        speech = await asyncio.to_thread(self._synthesize, text, voice, speed)
         if len(speech.audio):
             yield AudioChunk(to_pcm16(speech.audio), SAMPLE_RATE)
 
-    def _synthesize(self, text: str, voice: str) -> Speech:
+    def _synthesize(self, text: str, voice: str, speed: float) -> Speech:
         with self._lock:
-            return self._kokoro.synthesize(text, voice)
+            return self._kokoro.synthesize(text, voice, speed)

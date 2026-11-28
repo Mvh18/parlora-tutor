@@ -155,7 +155,7 @@ class SlowTextToSpeech(FakeTextToSpeech):
     chunks_sent: int = 0
 
     async def stream_speech(
-        self, text: str, *, language: LanguageCode, voice: str
+        self, text: str, *, language: LanguageCode, voice: str, speed: float = 1.0
     ) -> AsyncIterator[AudioChunk]:
         self.texts.append(text)
         for _ in range(10):
