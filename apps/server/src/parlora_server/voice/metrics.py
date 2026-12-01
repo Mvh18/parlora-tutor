@@ -31,6 +31,12 @@ over all turns and over the turns Smart Turn released (`model_*`, the Phase 1
 target), and the count and median wait of the turns the silence timeout released
 (`fallback_*`: pauses Smart Turn judged unfinished, where waiting is the point).
 
+The tutor's opening reply (the LLM runs on the system prompt alone when the client
+connects) is a bot-only turn: it is logged once with its LLM time to first token,
+text-to-speech time to first audio and the time to the first bot audio from the
+start of its generation (`first_audio_ms`), kept in `opening`, and left out of the
+turns, the client's latency message and the percentiles, which measure learner turns.
+
 What the learner said and the tutor answered is logged only at DEBUG. The record
 carries the numbers both in its message and as `extra` attributes.
 """
@@ -45,6 +51,7 @@ from typing import Any
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
+    LLMFullResponseStartFrame,
     LLMTextFrame,
     MetricsFrame,
     TranscriptionFrame,
@@ -166,6 +173,10 @@ def _log_values(turn: TurnLatency) -> dict[str, Any]:
     }
 
 
+def _ms(seconds: float | None) -> int | None:
+    return None if seconds is None else round(seconds * 1000)
+
+
 def _fields(values: dict[str, Any]) -> str:
     return " ".join(f"{key}={'-' if value is None else value}" for key, value in values.items())
 
@@ -182,7 +193,10 @@ class _Turn:
     tts_first_audio_s: float | None = None
     llm_first_clause_s: float | None = None
     tts_first_chars: int | None = None
+    first_audio_s: float | None = None  # opening turn only
     bot_speaking: bool = False
+    # The tutor's opening reply: no learner speech, `user_stopped_at` is its start.
+    opening: bool = False
     turn_end_s: float | None = None
     # Smart Turn's last verdict in the turn: (is_complete, probability).
     prediction: tuple[bool, float] | None = None
@@ -225,7 +239,9 @@ class TurnMetricsObserver(BaseObserver):
         self._on_latency = on_latency
         self._clock = clock
         self._turn: _Turn | None = None
+        self._learner_seen = False
         self.turns: list[TurnLatency] = []
+        self.opening: TurnLatency | None = None
 
     async def on_push_frame(self, data: FramePushed) -> None:
         # The output transport pushes the bot speaking frames both ways; one is enough.
@@ -240,7 +256,9 @@ class TurnMetricsObserver(BaseObserver):
         elif isinstance(frame, VADUserStoppedSpeakingFrame):
             self._learner_stopped(turn, frame.timestamp - frame.stop_secs)
         elif turn is None:
-            return
+            if isinstance(frame, LLMFullResponseStartFrame) and not self._learner_seen:
+                self._learner_seen = True  # only the first reply can be the opening
+                self._turn = _Turn(user_stopped_at=self._clock(), opening=True)
         elif isinstance(frame, UserStoppedSpeakingFrame):
             if not turn.released:
                 turn.released = True
@@ -283,6 +301,10 @@ class TurnMetricsObserver(BaseObserver):
         return summary
 
     def _learner_stopped(self, turn: _Turn | None, at: float) -> None:
+        self._learner_seen = True
+        if turn is not None and turn.opening:
+            # The learner spoke over the opener: it is dropped, their turn is measured.
+            self._turn = turn = None
         if turn is None:
             self._turn = _Turn(user_stopped_at=at)
         elif not turn.released:
@@ -292,13 +314,27 @@ class TurnMetricsObserver(BaseObserver):
         if turn.bot_speaking:
             return
         turn.bot_speaking = True
-        turn.voice_to_voice_s = max(0.0, self._clock() - turn.user_stopped_at)
+        elapsed = max(0.0, self._clock() - turn.user_stopped_at)
+        if turn.opening:
+            turn.first_audio_s = elapsed
+            return
+        turn.voice_to_voice_s = elapsed
         if self._on_latency is not None:
             await self._on_latency(turn.result(interrupted=False))
 
     def _finish(self, turn: _Turn, *, interrupted: bool) -> None:
         self._turn = None
         result = turn.result(interrupted=interrupted)
+        if turn.opening:
+            self.opening = result
+            values = {
+                "llm_ttft_ms": _ms(result.llm_ttft_s),
+                "tts_first_audio_ms": _ms(result.tts_first_audio_s),
+                "first_audio_ms": _ms(turn.first_audio_s),
+                "interrupted": interrupted,
+            }
+            logger.info("opening turn %s", _fields(values), extra={"opening_turn": values})
+            return
         self.turns.append(result)
         values = _log_values(result)
         logger.info("turn %s", _fields(values), extra={"turn_latency": values})

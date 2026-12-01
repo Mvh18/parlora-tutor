@@ -13,6 +13,7 @@ from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
     Frame,
+    LLMFullResponseStartFrame,
     LLMTextFrame,
     MetricsFrame,
     TranscriptionFrame,
@@ -475,3 +476,68 @@ def test_a_summary_without_detection_data_has_no_model_percentiles() -> None:
 
     assert (summary.model_turns, summary.model_p50_s, summary.model_p95_s) == (0, None, None)
     assert (summary.fallback_turns, summary.fallback_wait_p50_s) == (0, None)
+
+
+def opening_turn(observer: TurnMetricsObserver, clock: Clock) -> None:
+    """The frames of the tutor's opening reply: no learner speech comes before it."""
+    push(observer, LLMFullResponseStartFrame(), SOURCES.llm)
+    push(observer, MetricsFrame(data=[TTFBMetricsData(processor="llm", value=0.2)]), SOURCES.llm)
+    push(observer, LLMTextFrame("Hi! Tell me about your family?"), SOURCES.llm)
+    usage = TTSUsageMetricsData(processor="tts", value=3)
+    push(observer, MetricsFrame(data=[usage]), SOURCES.tts)
+    push(observer, MetricsFrame(data=[TTFBMetricsData(processor="tts", value=0.3)]), SOURCES.tts)
+    clock.now += 0.6
+    push(observer, BotStartedSpeakingFrame())
+    clock.now += 2
+    push(observer, BotStoppedSpeakingFrame())
+    clock.now += 1
+
+
+def test_the_opening_reply_is_logged_as_a_bot_only_turn(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    clock = Clock()
+    observer = TurnMetricsObserver(clock=clock)
+
+    opening_turn(observer, clock)
+
+    (record,) = [r for r in caplog.records if r.name == LOGGER and hasattr(r, "opening_turn")]
+    values = record.opening_turn
+    assert values["llm_ttft_ms"] == 200
+    assert values["tts_first_audio_ms"] == 300
+    assert values["first_audio_ms"] == 600
+    assert "Tell me about" not in record.getMessage()
+    assert turn_records(caplog) == [], "it is not a learner turn"
+
+
+def test_the_opening_turn_stays_out_of_the_percentiles_and_the_client_message() -> None:
+    clock = Clock()
+    sent: list[TurnLatency] = []
+
+    async def sink(turn: TurnLatency) -> None:
+        sent.append(turn)
+
+    observer = TurnMetricsObserver(on_latency=sink, clock=clock)
+
+    opening_turn(observer, clock)
+    one_turn(observer, clock, latency=0.9)
+    one_turn(observer, clock, latency=1.1)
+
+    summary = observer.summary()
+    assert (summary.turns, summary.measured) == (2, 2)
+    assert summary.p50_s == pytest.approx(1.0)
+    assert [t.voice_to_voice_s for t in sent] == [pytest.approx(0.9), pytest.approx(1.1)]
+    assert observer.opening is not None
+    assert observer.opening.voice_to_voice_s is None
+
+
+def test_a_learner_who_speaks_first_replaces_the_unspoken_opening() -> None:
+    clock = Clock()
+    observer = TurnMetricsObserver(clock=clock)
+
+    push(observer, LLMFullResponseStartFrame(), SOURCES.llm)  # the opener is generating
+    one_turn(observer, clock, latency=0.9)
+
+    assert observer.summary().turns == 1
+    assert observer.summary().p50_s == pytest.approx(0.9)
