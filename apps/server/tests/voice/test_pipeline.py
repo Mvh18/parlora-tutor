@@ -1,6 +1,7 @@
 """The call pipeline with fake adapters and a scripted turn analyser (no models, no GPU)."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -286,3 +287,55 @@ def test_vad_and_turn_settings_reach_the_analysers() -> None:
         0.3,
         0.4,
     )
+
+
+def say(call: Call, *texts: str) -> None:
+    """Run one learner turn per text, the speech-to-text fake hearing each in order."""
+    heard = iter(texts)
+
+    async def transcribe(audio: AudioChunk, *, language: LanguageCode) -> Any:
+        from parlora_core.audio import Transcript
+
+        return Transcript(next(heard), language, audio.duration_s, 0.01)
+
+    call.stt.transcribe = transcribe  # type: ignore[method-assign]
+    one_turn = [*utterance(), *audio(200, loud=False), SleepFrame(0.5)]
+    call.run([frame for _ in texts for frame in one_turn])
+
+
+def test_a_slower_command_slows_the_next_clauses_and_still_reaches_the_llm() -> None:
+    call = Call(llm=FakeLanguageModel(chunks=TWO_CLAUSES))
+
+    say(call, "I like football.", "Slower, please.")
+
+    assert call.tts.speeds == [1.0, 1.0, 0.9, 0.9], "the reply to the command is already slower"
+    assert call.llm.calls[1][-1] == Message("user", "Slower, please.")
+
+
+def test_five_slower_commands_at_a1_stop_at_the_lowest_speed() -> None:
+    pacing = CallPacing(pacing_for(CefrLevel.A1))
+    call = Call(pacing=pacing)
+
+    say(call, *["slower"] * 5)
+
+    assert pacing.speed == pytest.approx(0.70)
+
+
+def test_a_sentence_that_only_mentions_speed_changes_nothing() -> None:
+    pacing = CallPacing(pacing_for(CefrLevel.B2))
+    call = Call(pacing=pacing)
+
+    say(call, "My new bike is much faster than the old one.")
+
+    assert pacing.speed == 1.0
+
+
+def test_speed_changes_are_logged_with_the_value_only(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    call = Call()
+
+    say(call, "Slower, please.")
+
+    messages = [r.getMessage() for r in caplog.records if "speed" in r.getMessage()]
+    assert messages == ["speech speed 0.9"]
+    assert not any("please" in r.getMessage() for r in caplog.records)

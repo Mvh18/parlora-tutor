@@ -1,7 +1,7 @@
 """The voice pipeline of one call, assembled from settings (design D1, D5).
 
 ```
-transport in → STT service → user aggregator (Silero VAD, Smart Turn v3)
+transport in → STT service → voice commands → user aggregator (Silero VAD, Smart Turn v3)
   → LLM service → TTS service (clause aggregation) → transport out → assistant aggregator
 ```
 
@@ -32,6 +32,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from parlora_core.languages import LanguageCode
 from parlora_core.ports import LanguageModel, SpeechToText, TextToSpeech
 from parlora_server.config import Settings, VadSettings
+from parlora_server.voice.commands import VoiceCommandProcessor
 from parlora_server.voice.pacing import CallPacing
 from parlora_server.voice.services import (
     LanguageModelService,
@@ -112,6 +113,7 @@ def build_pipeline(
         [
             transport_in,
             SpeechToTextService(models.stt, language=language),
+            VoiceCommandProcessor(pacing, language=language),
             aggregators.user(),
             LanguageModelService(models.llm),
             tts,
