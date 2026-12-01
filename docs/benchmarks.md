@@ -4,7 +4,7 @@
 
 Measured on the target machine with the scripts in `scripts/bench/`. Decisions taken from these numbers are in [ADR 0009](adr/0009-phase-1-llm-and-vram-budget.md).
 
-**Machine:** NVIDIA GeForce RTX 4060 (8,188 MiB, driver 616.56), AMD Ryzen 5 5600G with Radeon Graphics, 16,252 MiB RAM, Windows 10.0.26200.
+**Machine:** NVIDIA GeForce RTX 4060 (8,188 MiB, driver 621.40), AMD Ryzen 5 5600G with Radeon Graphics, 16,252 MiB RAM, Windows 10.0.26200.
 
 ## Definitions
 
@@ -79,3 +79,12 @@ RAM: stack not running; host Ollama 36 MiB.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | native | 12 / 12 | 11 | 1.213 s / 1.384 s | 1.238 s / 2.006 s | 1 | 1.485 s / 2.278 s | ✅ | ✅ | [20261121T171003Z-call-native](../benchmarks/results/20261121T171003Z-call-native.json) |
 | native-beam1 | 12 / 12 | 11 | 1.133 s / 1.381 s | 1.148 s / 1.942 s | 1 | 1.398 s / 2.222 s | ✅ | ✅ | [20261121T181951Z-call-native-beam1](../benchmarks/results/20261121T181951Z-call-native-beam1.json) |
+
+## Level evals: the same learner script at A2 and B2
+
+| Model | Level | Part | Words per reply | Words per sentence | Grade | B2 above A2 | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3:4b-instruct-2507-q4_K_M` | A2 | first third | 8.4 | 3.0 | -1.5 |  |  |
+| `qwen3:4b-instruct-2507-q4_K_M` | A2 | last third | 8.8 | 3.4 | 1.3 | ✅ | [20261201T153745Z-levels-a2-b2-qwen3-4b-instruct-2507-q4-k-m](../benchmarks/results/20261201T153745Z-levels-a2-b2-qwen3-4b-instruct-2507-q4-k-m.json) |
+| `qwen3:4b-instruct-2507-q4_K_M` | B2 | first third | 19.0 | 6.8 | 1.3 |  |  |
+| `qwen3:4b-instruct-2507-q4_K_M` | B2 | last third | 17.8 | 6.8 | 1.5 | ✅ | [20261201T153745Z-levels-a2-b2-qwen3-4b-instruct-2507-q4-k-m](../benchmarks/results/20261201T153745Z-levels-a2-b2-qwen3-4b-instruct-2507-q4-k-m.json) |

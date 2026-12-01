@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "component": "levels",
+  "variant": "a2-b2-qwen3-4b-instruct-2507-q4-k-m",
+  "created_at": "2026-12-01T15:37:45Z",
+  "machine": {
+    "os": "Windows",
+    "os_version": "10.0.26200",
+    "cpu": "AMD Ryzen 5 5600G with Radeon Graphics",
+    "ram_total_mb": 16252,
+    "gpu": "NVIDIA GeForce RTX 4060",
+    "vram_total_mb": 8188,
+    "driver": "621.40",
+    "cuda_runtime": null,
+    "docker_engine": null
+  },
+  "software": {
+    "python": "3.12.15",
+    "ollama": "0.40.15",
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "size_mb": 2381,
+    "parameter_size": "4.0B",
+    "quantization": "Q4_K_M"
+  },
+  "settings": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "num_ctx": 4096,
+    "options": {
+      "temperature": 0,
+      "seed": 42,
+      "num_predict": 128
+    },
+    "levels": [
+      "a2",
+      "b2"
+    ],
+    "learner_lines": 15,
+    "topic_id": "synthetic-learner-script",
+    "prompts_sha256": "7013d0e6c87b1b300cba213c7f5de28d78f7408c2570887c07362791f35836df",
+    "measures": "Flesch-Kincaid grade, syllables by vowel-group heuristic; first and last third of the replies, the opening excluded"
+  },
+  "measurements": {
+    "levels": {
+      "a2": {
+        "replies": 15,
+        "first_third": {
+          "replies": 5,
+          "words_per_reply": 8.4,
+          "words_per_sentence": 3.0,
+          "syllables_per_word": 1.0952380952380953,
+          "grade": -1.496190476190474
+        },
+        "last_third": {
+          "replies": 5,
+          "words_per_reply": 8.8,
+          "words_per_sentence": 3.3846153846153846,
+          "syllables_per_word": 1.3181818181818181,
+          "grade": 1.284545454545455
+        }
+      },
+      "b2": {
+        "replies": 15,
+        "first_third": {
+          "replies": 5,
+          "words_per_reply": 19.0,
+          "words_per_sentence": 6.785714285714286,
+          "syllables_per_word": 1.2105263157894737,
+          "grade": 1.3406390977443614
+        },
+        "last_third": {
+          "replies": 5,
+          "words_per_reply": 17.8,
+          "words_per_sentence": 6.846153846153846,
+          "syllables_per_word": 1.2247191011235956,
+          "grade": 1.5316853932584316
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "name": "levels_differ",
+      "status": "pass",
+      "value": 0.247,
+      "limit": 0.0,
+      "unit": "smallest B2 - A2 margin (words per sentence and grade, both thirds)",
+      "detail": "B2 must exceed A2 in every measure and third"
+    }
+  ]
+}
