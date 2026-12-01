@@ -1,0 +1,18 @@
+# Synthetic learner script for the level evals (scripts/bench/levels.py).
+# Written for the evals: one learner line per turn on the topic "My last holiday",
+# with the small mistakes a B1 learner makes. No recordings, no personal data.
+Hello, I am ready to talk.
+Last summer I go to the beach with my family.
+We stayed in a small hotel near the sea.
+The weather was very good, but sometimes it was too hot for me.
+I like swimming, and my brother prefer to play football on the sand.
+The food was delicious. I eat fish almost every day.
+One day we visited an old town in the mountains.
+It was a little bit boring, because there were not many shops.
+My mother bought some presents for our friends.
+I think holidays are important for to relax.
+Next year I want to travel to another country.
+Maybe I will visit Italy, because I love pasta and pizza.
+I never was in a plane before, so I am a bit nervous.
+Can you tell me what you do when you are nervous?
+Thank you, that is a good idea. I will try it.

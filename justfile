@@ -123,6 +123,10 @@ bench-memory *models:
 bench-call *args:
     uv run python -m scripts.bench.call {{ args }}
 
+# Run the same learner script at A2 and B2 on the host's Ollama and record the reply measures (needs the GPU)
+bench-levels *args:
+    uv run python -m scripts.bench.levels {{ args }}
+
 # Regenerate docs/benchmarks.md from the latest result of each benchmark
 bench-report:
     uv run python -m scripts.bench.report
