@@ -28,6 +28,11 @@ Measured on the target machine with the scripts in `scripts/bench/`. Decisions t
   the end of the learner's speech to the first bot audio sent; the target is
   p50 ≤ 1.2 s and p95 ≤ 1.5 s over the turns Smart Turn released (model turns).
   Client first audio is the same interval seen by the in-process client.
+- **Level evals.** The same synthetic learner script runs at A2 and at B2 against
+  the host's Ollama with the real prompts and history window (`just bench-levels`).
+  Replies are measured, never stored: words per reply, words per sentence and the
+  Flesch-Kincaid grade (syllables by a vowel-group heuristic), for the first and the
+  last third of the conversation. B2 should exceed A2 in every measure and third.
 - **Budgets** only warn; the VRAM limit (`PARLORA_BENCH_VRAM_LIMIT_MB`, default
   7680 MiB) fails the memory benchmark.
 
