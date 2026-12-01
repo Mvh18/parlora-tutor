@@ -8,7 +8,8 @@ module and the pipeline builder only.
 - `SpeechToTextService`: one learner turn (the audio between VAD start and stop)
   becomes one `SpeechToText.transcribe` call and one `TranscriptionFrame`.
 - `LanguageModelService`: each context frame becomes one `LanguageModel.stream_reply`
-  call; every streamed chunk is pushed as it arrives.
+  call, over the conversation bounded by the call's `HistoryWindow`; every streamed
+  chunk is pushed as it arrives.
 - `TextToSpeechService`: the streamed reply is cut into clauses
   (`ClauseTextAggregator`), cleaned of markdown and emojis, and each clause becomes
   one `TextToSpeech.stream_speech` call, at the call's current speech speed, whose
@@ -42,6 +43,7 @@ from pipecat.utils.types import is_given
 
 from parlora_core.audio import AudioChunk
 from parlora_core.errors import DomainError
+from parlora_core.history import HistoryWindow
 from parlora_core.languages import LanguageCode
 from parlora_core.pacing import Pacing
 from parlora_core.ports import LanguageModel, Message, SpeechToText, TextToSpeech
@@ -129,9 +131,12 @@ def to_messages(context: LLMContext) -> list[Message]:
 class LanguageModelService(LLMService):
     """Streams the tutor's reply through the `LanguageModel` port."""
 
-    def __init__(self, llm: LanguageModel, **kwargs: Any) -> None:
+    def __init__(
+        self, llm: LanguageModel, *, window: HistoryWindow | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(settings=complete(LLMSettings()), **kwargs)
         self._llm = llm
+        self._window = window
 
     def can_generate_metrics(self) -> bool:
         return True
@@ -145,7 +150,10 @@ class LanguageModelService(LLMService):
         await self.start_processing_metrics()
         await self.start_ttfb_metrics()
         try:
-            async for text in self._llm.stream_reply(to_messages(frame.context)):
+            messages = to_messages(frame.context)
+            if self._window is not None:
+                messages = self._window.window(messages)
+            async for text in self._llm.stream_reply(messages):
                 await self.stop_ttfb_metrics()
                 await self._push_llm_text(text)
         except DomainError as error:

@@ -29,6 +29,7 @@ from pipecat.turns.user_stop.turn_analyzer_user_turn_stop_strategy import (
 )
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
+from parlora_core.history import HistoryWindow
 from parlora_core.languages import LanguageCode
 from parlora_core.ports import LanguageModel, SpeechToText, TextToSpeech
 from parlora_server.config import Settings, VadSettings
@@ -115,7 +116,9 @@ def build_pipeline(
             SpeechToTextService(models.stt, language=language),
             VoiceCommandProcessor(pacing, language=language),
             aggregators.user(),
-            LanguageModelService(models.llm),
+            LanguageModelService(
+                models.llm, window=HistoryWindow.for_context(settings.llm.num_ctx)
+            ),
             tts,
             transport_out,
             aggregators.assistant(),

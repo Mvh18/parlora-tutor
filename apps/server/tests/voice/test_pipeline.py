@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -86,13 +87,14 @@ class Call:
     turn: ScriptedTurn = field(default_factory=lambda: ScriptedTurn([1]))
     prompt: str = PROMPT
     pacing: CallPacing = field(default_factory=lambda: CallPacing(pacing_for(CefrLevel.B2)))
+    num_ctx: int = 4096
 
     def run(self, frames: Sequence[Frame]) -> Sequence[Frame]:
         built = voice.build_pipeline(
             transport_in=Passthrough(),
             transport_out=Passthrough(),
             models=voice.VoiceModels(self.stt, self.llm, self.tts),
-            settings=Settings(_env_file=None),
+            settings=Settings(_env_file=None, llm={"num_ctx": self.num_ctx}),
             language=EN,
             system_prompt=self.prompt,
             pacing=self.pacing,
@@ -287,6 +289,32 @@ def test_vad_and_turn_settings_reach_the_analysers() -> None:
         0.3,
         0.4,
     )
+
+
+def test_a_long_call_trims_the_history_in_a_block_and_keeps_the_prompt() -> None:
+    # num_ctx 1024 leaves a 512-token budget: about 1500 characters of conversation.
+    texts = iter(f"turn {i:02d} " + "word " * 40 for i in range(12))
+    call = Call(llm=FakeLanguageModel(chunks=("reply " * 30,)), num_ctx=1024)
+
+    async def transcribe(audio: AudioChunk, *, language: LanguageCode) -> Any:
+        from parlora_core.audio import Transcript
+
+        return Transcript(next(texts), language, audio.duration_s, 0.01)
+
+    call.stt.transcribe = transcribe  # type: ignore[method-assign]
+    one_turn = [*utterance(), *audio(200, loud=False), SleepFrame(0.5)]
+
+    call.run([frame for _ in range(12) for frame in one_turn])
+
+    requests = call.llm.calls
+    assert len(requests) == 12
+    assert {request[0] for request in requests} == {Message("system", PROMPT)}
+    firsts = [request[1].content[:7] for request in requests]
+    assert firsts[:2] == ["turn 00", "turn 00"], "short calls send everything"
+    assert firsts[-1] != "turn 00", "old exchanges were dropped"
+    changes = sum(a != b for a, b in pairwise(firsts))
+    assert 1 <= changes <= 3, "the start moves in a few blocks, not on every request"
+    assert max(len(request) for request in requests) < 12 * 2, "the request stays bounded"
 
 
 def say(call: Call, *texts: str) -> None:
