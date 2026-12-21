@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/Mvh18/parlora-tutor/compare/v0.6.0...v0.6.1) (2026-12-21)
+
+
+### Performance Improvements
+
+* **server:** decode speech-to-text greedily by default ([#132](https://github.com/Mvh18/parlora-tutor/issues/132)) ([61b31d2](https://github.com/Mvh18/parlora-tutor/commit/61b31d2f7c9c77fb9ea6eb9dee05962ffc94ca1c))
+
 ## [0.6.0](https://github.com/Mvh18/parlora-tutor/compare/v0.5.0...v0.6.0) (2026-12-21)
 
 
