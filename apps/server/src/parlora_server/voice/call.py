@@ -24,12 +24,14 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
+from parlora_core.pacing import pacing_for
 from parlora_core.session import SessionSettings
 from parlora_server.adapters.stt.whisper import SAMPLE_RATE as STT_SAMPLE_RATE
 from parlora_server.adapters.tts.kokoro import SAMPLE_RATE as TTS_SAMPLE_RATE
 from parlora_server.config import Settings
 from parlora_server.voice.ice import install_ice_port_range, rewrite_host_candidates
 from parlora_server.voice.metrics import LatencySink, TurnLatency, TurnMetricsObserver
+from parlora_server.voice.pacing import CallPacing
 from parlora_server.voice.pipeline import build_pipeline
 from parlora_server.voice.prompts import compose_prompt
 from parlora_server.voice.registry import (
@@ -136,7 +138,8 @@ class WebRTCCallStarter:
         transport = SmallWebRTCTransport(
             connection, TransportParams(audio_in_enabled=True, audio_out_enabled=True)
         )
-        vad, turn_analyzer = self._voice.analysers()
+        pacing = CallPacing(pacing_for(settings.level))
+        vad, turn_analyzer = self._voice.analysers(pacing.fallback_secs)
         call = build_pipeline(
             transport_in=transport.input(),
             transport_out=transport.output(),
@@ -144,6 +147,7 @@ class WebRTCCallStarter:
             settings=self._settings,
             language=language,
             system_prompt=system_prompt,
+            pacing=pacing,
             vad=vad,
             turn_analyzer=turn_analyzer,
         )

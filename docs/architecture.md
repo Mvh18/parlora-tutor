@@ -197,8 +197,9 @@ transport in → STT service → user aggregator (Silero VAD, Smart Turn v3)
   services in `parlora_server.voice.services` connect them to Pipecat. They load
   and warm up at start-up, before readiness reports them `ok`.
 - **Turns.** Silero VAD marks speech; Smart Turn v3 decides when the learner
-  has finished, and after `PARLORA_VAD__TURN_FALLBACK_SECS` of silence the turn
-  ends anyway. Learner speech during a reply interrupts it.
+  has finished, and after the call level's fallback of silence (3.0 s at A1 down
+  to 2.0 s at B2 and above, from the pacing policy) the turn ends anyway. Learner
+  speech during a reply interrupts it.
 - **Replies.** The LLM's text reaches Kokoro clause by clause
   (`parlora_core.speech`), so the first audio does not wait for the whole reply.
 - **Metrics.** Each turn logs its voice-to-voice latency and the share of each

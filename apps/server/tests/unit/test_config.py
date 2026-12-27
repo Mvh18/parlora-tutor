@@ -160,7 +160,16 @@ def test_voice_and_turn_detection_defaults(clean_env: None) -> None:
     assert settings.voice.enabled is True
     assert settings.tts.voice == "af_heart"
     assert settings.vad.stop_secs == 0.2, "short VAD silence: Smart Turn decides the turn"
-    assert settings.vad.turn_fallback_secs == 2.0, "time to think before an unsure turn ends"
+
+
+def test_the_turn_fallback_comes_from_the_level_not_from_a_setting(
+    monkeypatch: pytest.MonkeyPatch, clean_env: None
+) -> None:
+    monkeypatch.setenv("PARLORA_VAD__TURN_FALLBACK_SECS", "5")
+
+    settings = Settings(_env_file=None)
+
+    assert not hasattr(settings.vad, "turn_fallback_secs")
 
 
 def test_voice_can_be_disabled(monkeypatch: pytest.MonkeyPatch, clean_env: None) -> None:
@@ -174,7 +183,6 @@ def test_voice_can_be_disabled(monkeypatch: pytest.MonkeyPatch, clean_env: None)
     [
         ("PARLORA_VAD__CONFIDENCE", "1.5"),
         ("PARLORA_VAD__STOP_SECS", "0"),
-        ("PARLORA_VAD__TURN_FALLBACK_SECS", "60"),
         ("PARLORA_TTS__VOICE", "../etc/passwd"),
     ],
 )

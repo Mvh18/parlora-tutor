@@ -24,9 +24,11 @@ from pipecat.tests.utils import SleepFrame, run_test
 from parlora_core.audio import AudioChunk
 from parlora_core.cefr import CefrLevel
 from parlora_core.languages import LanguageCode
+from parlora_core.pacing import pacing_for
 from parlora_core.ports import Message
 from parlora_server.config import Settings, VadSettings
 from parlora_server.voice import pipeline as voice
+from parlora_server.voice.pacing import CallPacing
 from parlora_server.voice.prompts import compose_prompt
 
 pytestmark = pytest.mark.unit
@@ -81,6 +83,7 @@ class Call:
     tts: FakeTextToSpeech = field(default_factory=FakeTextToSpeech)
     turn: ScriptedTurn = field(default_factory=lambda: ScriptedTurn([1]))
     prompt: str = PROMPT
+    pacing: CallPacing = field(default_factory=lambda: CallPacing(pacing_for(CefrLevel.B2)))
 
     def run(self, frames: Sequence[Frame]) -> Sequence[Frame]:
         built = voice.build_pipeline(
@@ -90,6 +93,7 @@ class Call:
             settings=Settings(_env_file=None),
             language=EN,
             system_prompt=self.prompt,
+            pacing=self.pacing,
             vad=None,
             turn_analyzer=self.turn,
         )
@@ -124,6 +128,46 @@ def test_the_composed_system_prompt_is_identical_in_every_turn_of_the_call() -> 
     assert len(call.llm.calls) == 3
     assert [request[0] for request in call.llm.calls] == [Message("system", prompt)] * 3
     assert len(call.llm.calls[2]) > len(call.llm.calls[0]), "the history grows, the prompt does not"
+
+
+TWO_CLAUSES = ("Well, that sounds like fun. ", "Tell me more about it?")
+
+
+def test_every_clause_is_spoken_at_the_speed_of_the_calls_level() -> None:
+    call = Call(
+        llm=FakeLanguageModel(chunks=TWO_CLAUSES),
+        pacing=CallPacing(pacing_for(CefrLevel.A2)),
+    )
+
+    call.run([*utterance(), *audio(200, loud=False), SleepFrame(0.5)])
+
+    assert len(call.tts.texts) == 2, "the reply goes to text-to-speech in two clauses"
+    assert call.tts.speeds == [0.90, 0.90]
+
+
+@dataclass
+class SlowingTextToSpeech(FakeTextToSpeech):
+    """Slows the call down as soon as it has been asked for its first clause."""
+
+    pacing: CallPacing = field(default_factory=lambda: CallPacing(pacing_for(CefrLevel.B2)))
+
+    async def stream_speech(
+        self, text: str, *, language: LanguageCode, voice: str, speed: float = 1.0
+    ) -> AsyncIterator[AudioChunk]:
+        async for chunk in super().stream_speech(text, language=language, voice=voice, speed=speed):
+            yield chunk
+        if len(self.speeds) == 1:
+            self.pacing.slower()
+
+
+def test_a_speed_change_applies_from_the_next_clause_only() -> None:
+    pacing = CallPacing(pacing_for(CefrLevel.B2))
+    tts = SlowingTextToSpeech(pacing=pacing)
+    call = Call(tts=tts, llm=FakeLanguageModel(chunks=TWO_CLAUSES), pacing=pacing)
+
+    call.run([*utterance(), *audio(200, loud=False), SleepFrame(0.5)])
+
+    assert tts.speeds == [1.0, 0.9]
 
 
 def test_a_pause_inside_a_sentence_stays_one_turn() -> None:

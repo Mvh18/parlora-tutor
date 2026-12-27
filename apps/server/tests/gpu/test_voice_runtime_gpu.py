@@ -40,7 +40,7 @@ def test_every_voice_dependency_loads_and_warms_up() -> None:
         try:
             await runtime.load()
             assert runtime.unavailable() == []
-            vad, turn = runtime.analysers()
+            vad, turn = runtime.analysers(2.0)
             assert vad is not None
             assert turn is not None
             runtime.models()
