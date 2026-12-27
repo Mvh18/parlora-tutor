@@ -45,3 +45,7 @@ class LanguageModelError(DomainError, RuntimeError):
 
 class InvalidPacing(DomainError, ValueError):
     """A speech speed or turn-end wait is outside what the tutor can speak or wait for."""
+
+
+class InvalidHistoryBudget(DomainError, ValueError):
+    """The token budget of a conversation window is not a positive whole number."""
