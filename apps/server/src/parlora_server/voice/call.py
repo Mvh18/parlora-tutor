@@ -13,10 +13,15 @@ server message and logs the call summary when the pipeline ends.
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Protocol
 
-from pipecat.frames.frames import BotStartedSpeakingFrame, UserStartedSpeakingFrame
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    Frame,
+    LLMRunFrame,
+    UserStartedSpeakingFrame,
+)
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.transports.base_transport import TransportParams
@@ -70,6 +75,19 @@ def latency_messages(rtvi: Callable[[], ServerMessages]) -> LatencySink:
         await rtvi().send_server_message(turn.client_message())
 
     return send
+
+
+def open_call_on_connect(queue_frames: Callable[[list[Frame]], Awaitable[None]]) -> Any:
+    """The `on_client_connected` handler: one LLM run on the system prompt alone.
+
+    The tutor greets and asks about the topic while the learner listens (design D3);
+    the same request puts the call's prompt into Ollama's prefix cache.
+    """
+
+    async def on_client_connected(*_: Any) -> None:
+        await queue_frames([LLMRunFrame()])
+
+    return on_client_connected
 
 
 def pipeline_params() -> PipelineParams:
@@ -163,6 +181,9 @@ class WebRTCCallStarter:
             await worker.cancel(reason="client disconnected")
 
         transport.add_event_handler("on_client_disconnected", on_client_disconnected)
+        transport.add_event_handler(
+            "on_client_connected", open_call_on_connect(worker.queue_frames)
+        )
 
         runner = WorkerRunner(handle_sigint=False)
         await runner.add_workers(worker)

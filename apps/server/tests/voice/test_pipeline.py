@@ -13,6 +13,7 @@ from pipecat.frames.frames import (
     Frame,
     InputAudioRawFrame,
     InterruptionFrame,
+    LLMRunFrame,
     TTSAudioRawFrame,
     VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
@@ -168,6 +169,29 @@ def test_a_speed_change_applies_from_the_next_clause_only() -> None:
     call.run([*utterance(), *audio(200, loud=False), SleepFrame(0.5)])
 
     assert tts.speeds == [1.0, 0.9]
+
+
+def test_the_tutor_opens_the_call_when_the_run_frame_arrives_without_learner_audio() -> None:
+    call = Call(llm=FakeLanguageModel(chunks=("Hi! ", "Do you like family dinners?")))
+
+    down = call.run([LLMRunFrame(), SleepFrame(0.5)])
+
+    assert call.stt.calls == [], "no learner audio was sent"
+    assert call.llm.calls == [[Message("system", PROMPT)]], "one request, system message only"
+    assert any(isinstance(f, TTSAudioRawFrame) for f in down), "the opening is spoken"
+
+
+def test_the_opening_reply_is_kept_in_the_conversation_context() -> None:
+    llm = FakeLanguageModel(chunks=("Hello! What is your name?",))
+    call = Call(llm=llm)
+
+    call.run(
+        [LLMRunFrame(), SleepFrame(0.5), *utterance(), *audio(200, loud=False), SleepFrame(0.5)]
+    )
+
+    second = llm.calls[1]
+    assert [m.role for m in second] == ["system", "assistant", "user"]
+    assert second[1].content == "Hello! What is your name?"
 
 
 def test_a_pause_inside_a_sentence_stays_one_turn() -> None:

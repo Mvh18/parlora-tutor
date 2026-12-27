@@ -11,7 +11,13 @@ import pytest
 from aiortc import RTCPeerConnection
 from fakes import FakeLanguageModel, FakeSpeechToText, FakeTextToSpeech
 from pipecat.audio.turn.smart_turn.base_smart_turn import BaseSmartTurn, SmartTurnParams
-from pipecat.frames.frames import BotStartedSpeakingFrame, TextFrame, UserStartedSpeakingFrame
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    Frame,
+    LLMRunFrame,
+    TextFrame,
+    UserStartedSpeakingFrame,
+)
 from pipecat.observers.base_observer import FramePushed
 
 from parlora_core.cefr import CefrLevel
@@ -23,6 +29,7 @@ from parlora_server.voice.call import (
     ActivityObserver,
     WebRTCCallStarter,
     latency_messages,
+    open_call_on_connect,
     pipeline_params,
 )
 from parlora_server.voice.metrics import TurnLatency
@@ -212,6 +219,18 @@ def test_the_activity_observer_reports_speech_starts_only() -> None:
 
     asyncio.run(scenario())
     assert seen == ["activity", "activity"]
+
+
+def test_a_connecting_client_queues_one_llm_run_for_the_opening() -> None:
+    queued: list[list[Frame]] = []
+
+    async def queue_frames(frames: list[Frame]) -> None:
+        queued.append(frames)
+
+    asyncio.run(open_call_on_connect(queue_frames)(object(), object()))
+
+    assert len(queued) == 1
+    assert [type(f) for f in queued[0]] == [LLMRunFrame]
 
 
 def test_turn_latency_is_sent_to_the_client_as_a_server_message() -> None:
