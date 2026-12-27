@@ -18,7 +18,7 @@ from scripts.bench.common.results import RESULTS_DIR
 
 REPORT = Path(__file__).resolve().parents[2] / "docs" / "benchmarks.md"
 ICONS = {"pass": "✅", "warn": "⚠️", "fail": "❌"}
-COMPONENTS = ("llm", "stt", "tts", "memory", "call")
+COMPONENTS = ("llm", "stt", "tts", "memory", "call", "levels")
 
 DEFINITIONS = """\
 - **Cold / warm.** Each benchmark reports one cold run on its own and summarises
@@ -41,6 +41,11 @@ DEFINITIONS = """\
   the end of the learner's speech to the first bot audio sent; the target is
   p50 ≤ 1.2 s and p95 ≤ 1.5 s over the turns Smart Turn released (model turns).
   Client first audio is the same interval seen by the in-process client.
+- **Level evals.** The same synthetic learner script runs at A2 and at B2 against
+  the host's Ollama with the real prompts and history window (`just bench-levels`).
+  Replies are measured, never stored: words per reply, words per sentence and the
+  Flesch-Kincaid grade (syllables by a vowel-group heuristic), for the first and the
+  last third of the conversation. B2 should exceed A2 in every measure and third.
 - **Budgets** only warn; the VRAM limit (`PARLORA_BENCH_VRAM_LIMIT_MB`, default
   7680 MiB) fails the memory benchmark."""
 
@@ -206,12 +211,35 @@ def _call(entries: Sequence[tuple[str, Mapping[str, Any]]]) -> list[str]:
     return _table([*header, "Bot audio every turn", "Model p95 ≤ 1.5 s", "Result"], rows)
 
 
+def _levels(entries: Sequence[tuple[str, Mapping[str, Any]]]) -> list[str]:
+    rows = []
+    for name, r in entries:
+        for level, m in r["measurements"]["levels"].items():
+            for third, label in (("first_third", "first third"), ("last_third", "last third")):
+                a = m[third]
+                rows.append(
+                    [
+                        f"`{r['settings']['model']}`",
+                        level.upper(),
+                        label,
+                        f"{a['words_per_reply']:.1f}",
+                        f"{a['words_per_sentence']:.1f}",
+                        f"{a['grade']:.1f}",
+                        _status(r, "levels_differ") if third == "last_third" else "",
+                        _link(name) if third == "last_third" else "",
+                    ]
+                )
+    header = ["Model", "Level", "Part", "Words per reply", "Words per sentence", "Grade"]
+    return _table([*header, "B2 above A2", "Result"], rows)
+
+
 SECTIONS = {
     "llm": ("LLM (host Ollama)", _llm),
     "stt": ("Speech-to-text (faster-whisper large-v3-turbo, int8, CUDA)", _stt),
     "tts": ("Text-to-speech (Kokoro ONNX on the CPU or CUDA)", _tts),
     "memory": ("Memory: the speech models and each LLM on the GPU together", _memory),
     "call": ("Smoke call: the synthetic fixtures as learner turns of a real call", _call),
+    "levels": ("Level evals: the same learner script at A2 and B2", _levels),
 }
 
 

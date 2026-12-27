@@ -13,6 +13,7 @@ PURE_MODULES = [
     "scripts.bench.common.budgets",
     "scripts.bench.common.machine",
     "scripts.bench.common.privacy",
+    "scripts.bench.common.readability",
     "scripts.bench.common.results",
     "scripts.bench.common.schema",
     "scripts.bench.common.stats",
