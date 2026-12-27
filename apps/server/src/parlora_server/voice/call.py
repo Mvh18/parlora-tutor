@@ -31,7 +31,7 @@ from parlora_server.config import Settings
 from parlora_server.voice.ice import install_ice_port_range, rewrite_host_candidates
 from parlora_server.voice.metrics import LatencySink, TurnLatency, TurnMetricsObserver
 from parlora_server.voice.pipeline import build_pipeline
-from parlora_server.voice.prompts import load_prompt
+from parlora_server.voice.prompts import compose_prompt
 from parlora_server.voice.registry import (
     CallHooks,
     IceCandidate,
@@ -119,7 +119,7 @@ class WebRTCCallStarter:
         self, offer: SdpDescription, settings: SessionSettings, hooks: CallHooks
     ) -> tuple[WebRTCCall, SdpDescription]:
         language = settings.target_language
-        system_prompt = load_prompt(language)
+        system_prompt = compose_prompt(language, settings.level, settings.topic)
         connection: Any = SmallWebRTCConnection()  # untyped methods
         try:
             await connection.initialize(sdp=offer.sdp, type=offer.type)
