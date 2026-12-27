@@ -4,7 +4,8 @@
 2. Check the licences of the installed environment with pip-licenses: GPL and
    AGPL of any version are denied (ADR 0004), and so are a missing licence and a
    proprietary one. Reviewed exceptions are listed below by package name, each
-   with its justification.
+   with its justification. A known vulnerability is excused only while no fixed
+   release exists, by advisory id and for one locked version.
 
 Run after `uv sync --locked --all-packages --all-groups` so the installed
 environment matches the lockfile, including the optional `bench` group. Exits
@@ -55,6 +56,18 @@ REVIEWED_PROPRIETARY = {
             "nvidia-nvjitlink",
         ),
         _CUDA_13,
+    ),
+}
+
+# Temporary exceptions for advisories with no fixed release: advisory id ->
+# (package, locked version, why it does not affect Tutor). A repository test
+# fails when the lockfile moves to another version, so the entry is removed then.
+REVIEWED_VULNERABILITIES = {
+    "CVE-2026-137940": (
+        "pillow",
+        "13.0.0",
+        "crash in ImageMath's integer division on a crafted image; Pillow comes in "
+        "through Pipecat, and neither Tutor nor any installed package uses ImageMath",
     ),
 }
 
@@ -112,6 +125,7 @@ def audit_vulnerabilities(requirements: Path) -> int:
             "--no-deps",
             "--progress-spinner",
             "off",
+            *(f"--ignore-vuln={advisory}" for advisory in REVIEWED_VULNERABILITIES),
         ]
     )
 

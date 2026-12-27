@@ -119,3 +119,15 @@ Limitations observed:
 - **Exact-string licence allow-list:** brittle against unnormalised metadata.
 - **Extending the spike timebox:** rejected by the maintainer; the gate above
   is safe either way.
+
+## Amendment — 2026-12-27: vulnerabilities without a fixed release
+
+An advisory with no fixed release blocks every pull request, and no version bump
+can clear it. `scripts/audit_python_deps.py` may therefore excuse a single
+advisory in `REVIEWED_VULNERABILITIES`, with the package, the locked version and
+the reason it does not affect Tutor. A repository test fails when the lockfile
+moves to another version, so the exception leaves with the update.
+
+- **CVE-2026-137940** (`pillow` 13.0.0, the latest release): an integer division
+  in `ImageMath` can crash the process on a crafted image. Pillow comes in
+  through Pipecat; neither Tutor nor any installed package uses `ImageMath`.

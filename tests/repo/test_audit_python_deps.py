@@ -1,10 +1,15 @@
-"""The Python licence gate: denied licences, reviewed exceptions by name."""
+"""The Python dependency gate: denied licences and reviewed exceptions."""
+
+import tomllib
+from pathlib import Path
 
 import pytest
 
 from scripts.audit_python_deps import (
     REVIEWED_LGPL,
     REVIEWED_PROPRIETARY,
+    REVIEWED_VULNERABILITIES,
+    audit_vulnerabilities,
     licence_problems,
 )
 
@@ -80,3 +85,30 @@ def test_every_exception_has_a_justification() -> None:
     assert {"soxr", "num2words", "nvidia-*-cu12", "nvidia-cudnn-cu13"} <= set(reviewed)
     assert not any(name.startswith("nvidia-ml") for name in reviewed)
     assert all(len(reason) > 20 for reason in reviewed.values())
+
+
+def test_vulnerability_exceptions_match_the_locked_version(repo_root: Path) -> None:
+    lock = tomllib.loads((repo_root / "uv.lock").read_text(encoding="utf-8"))
+    locked = {(p["name"], p.get("version")) for p in lock["package"]}
+    stale = [
+        advisory
+        for advisory, (package, version, _) in REVIEWED_VULNERABILITIES.items()
+        if (package, version) not in locked
+    ]
+    assert not stale, f"the lockfile moved on, remove these exceptions: {stale}"
+    assert all(len(reason) > 20 for _, _, reason in REVIEWED_VULNERABILITIES.values())
+
+
+def test_the_audit_ignores_only_the_reviewed_advisories(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+
+    def record(cmd: list[str]) -> int:
+        commands.append(cmd)
+        return 0
+
+    monkeypatch.setattr("scripts.audit_python_deps.run", record)
+
+    assert audit_vulnerabilities(Path("requirements.txt")) == 0
+
+    ignored = {arg for arg in commands[-1] if arg.startswith("--ignore")}
+    assert ignored == {f"--ignore-vuln={advisory}" for advisory in REVIEWED_VULNERABILITIES}
