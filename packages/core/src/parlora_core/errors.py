@@ -41,3 +41,7 @@ class InvalidAudio(DomainError, ValueError):
 
 class LanguageModelError(DomainError, RuntimeError):
     """The language model could not be reached or failed while writing a reply."""
+
+
+class InvalidPacing(DomainError, ValueError):
+    """A speech speed or turn-end wait is outside what the tutor can speak or wait for."""

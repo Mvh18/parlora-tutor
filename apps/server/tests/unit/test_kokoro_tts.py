@@ -386,6 +386,47 @@ def test_synthesis_refuses_too_many_tokens(tmp_path: Path, weights: dict[str, kk
         kokoro.synthesize(" ".join(["word"] * 130))
 
 
+def speeds(kokoro: kk.Kokoro) -> list[float]:
+    return [float(inputs["speed"][0]) for inputs in kokoro.session.inputs]
+
+
+def test_each_synthesis_runs_at_its_own_speed(
+    tmp_path: Path, weights: dict[str, kk.Weight]
+) -> None:
+    kokoro = make_kokoro(tmp_path, weights)
+
+    kokoro.synthesize("Hello", speed=0.8)
+    kokoro.synthesize("Hello", speed=1.0)
+    kokoro.synthesize("Hello", speed=1.2)
+
+    assert speeds(kokoro) == pytest.approx([0.8, 1.0, 1.2])
+
+
+def test_the_speed_given_at_construction_is_the_default(
+    tmp_path: Path, weights: dict[str, kk.Weight]
+) -> None:
+    kokoro = make_kokoro(tmp_path, weights, speed=0.9)
+
+    kokoro.synthesize("Hello")
+    kokoro.synthesize("Hello", speed=1.1)
+    kokoro.synthesize("Hello")
+
+    assert speeds(kokoro) == pytest.approx([0.9, 1.1, 0.9])
+    assert kokoro.speed == 0.9, "a request's speed is not stored on the shared instance"
+
+
+@pytest.mark.parametrize("speed", [0.49, 2.01, 0.0, -1.0, float("nan"), float("inf")])
+def test_synthesis_rejects_a_speed_outside_the_supported_range(
+    tmp_path: Path, weights: dict[str, kk.Weight], speed: float
+) -> None:
+    kokoro = make_kokoro(tmp_path, weights)
+
+    with pytest.raises(ValueError, match="speed"):
+        kokoro.synthesize("Hello", speed=speed)
+
+    assert kokoro.session.inputs == [], "nothing is synthesised at an invalid speed"
+
+
 def test_trim_keeps_empty_and_all_quiet_audio(
     tmp_path: Path, weights: dict[str, kk.Weight]
 ) -> None:
@@ -398,8 +439,10 @@ def test_trim_keeps_empty_and_all_quiet_audio(
 # ── the TextToSpeech port ───────────────────────────────────────────────────
 
 
-async def collect(tts: TextToSpeech, text: str, voice: str = "af_heart") -> list[AudioChunk]:
-    return [chunk async for chunk in tts.stream_speech(text, language=EN, voice=voice)]
+async def collect(
+    tts: TextToSpeech, text: str, voice: str = "af_heart", **options: float
+) -> list[AudioChunk]:
+    return [chunk async for chunk in tts.stream_speech(text, language=EN, voice=voice, **options)]
 
 
 def test_one_audio_chunk_per_text_chunk(tmp_path: Path, weights: dict[str, kk.Weight]) -> None:
@@ -414,6 +457,28 @@ def test_one_audio_chunk_per_text_chunk(tmp_path: Path, weights: dict[str, kk.We
     assert chunk.channels == 1
     assert chunk.duration_s > 0
     assert tts.provider == "cpu"
+
+
+def test_the_port_passes_the_requested_speed_to_each_synthesis(
+    tmp_path: Path, weights: dict[str, kk.Weight]
+) -> None:
+    kokoro = make_kokoro(tmp_path, weights)
+    tts = kk.KokoroTextToSpeech(kokoro)
+
+    asyncio.run(collect(tts, "Sure,", speed=0.8))
+    asyncio.run(collect(tts, "I love that question."))
+    asyncio.run(collect(tts, "Tell me more.", speed=1.2))
+
+    assert speeds(kokoro) == pytest.approx([0.8, 1.0, 1.2])
+
+
+def test_the_port_rejects_a_speed_outside_the_supported_range(
+    tmp_path: Path, weights: dict[str, kk.Weight]
+) -> None:
+    tts = kk.KokoroTextToSpeech(make_kokoro(tmp_path, weights))
+
+    with pytest.raises(ValueError, match="speed"):
+        asyncio.run(collect(tts, "Hello", speed=3.0))
 
 
 def test_blank_text_yields_no_audio(tmp_path: Path, weights: dict[str, kk.Weight]) -> None:
@@ -437,7 +502,7 @@ def test_empty_synthesis_yields_no_audio(
 ) -> None:
     kokoro = make_kokoro(tmp_path, weights)
     monkeypatch.setattr(
-        kokoro, "synthesize", lambda text, voice=None: kk.Speech(np.zeros(0), "", ())
+        kokoro, "synthesize", lambda text, voice=None, speed=None: kk.Speech(np.zeros(0), "", ())
     )
 
     assert asyncio.run(collect(kk.KokoroTextToSpeech(kokoro), "Hello")) == []
