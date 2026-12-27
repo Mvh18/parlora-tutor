@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/Mvh18/parlora-tutor/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* **core:** add pacing policy and speech speed to tts ([#142](https://github.com/Mvh18/parlora-tutor/issues/142)) ([2285025](https://github.com/Mvh18/parlora-tutor/commit/2285025470597177a082aa4ea5067127bf0223f8))
+* **server:** bound the history sent to the llm ([#160](https://github.com/Mvh18/parlora-tutor/issues/160)) ([e63a23e](https://github.com/Mvh18/parlora-tutor/commit/e63a23e9b3937bade60dab75ec252dc64e8bf54e))
+* **server:** change speech speed on spoken commands ([#159](https://github.com/Mvh18/parlora-tutor/issues/159)) ([24e766a](https://github.com/Mvh18/parlora-tutor/commit/24e766ab544a331c8729c8b48bb5c792896b3d11))
+* **server:** compose the call prompt from level and topic ([#156](https://github.com/Mvh18/parlora-tutor/issues/156)) ([bf19104](https://github.com/Mvh18/parlora-tutor/commit/bf1910439f19339e8f31ad4bd396b9ad71a432f5))
+* **server:** open the call with a question on the topic ([#158](https://github.com/Mvh18/parlora-tutor/issues/158)) ([30560b6](https://github.com/Mvh18/parlora-tutor/commit/30560b632b9a9272713cc14fb9f75f9d4eeabde3))
+* **server:** pace each call by the learner's level ([#157](https://github.com/Mvh18/parlora-tutor/issues/157)) ([792d25b](https://github.com/Mvh18/parlora-tutor/commit/792d25b450edb984b170d6ccd1747595e3c443d3))
+
+
+### Performance Improvements
+
+* **server:** decode speech-to-text greedily by default ([#132](https://github.com/Mvh18/parlora-tutor/issues/132)) ([61b31d2](https://github.com/Mvh18/parlora-tutor/commit/61b31d2f7c9c77fb9ea6eb9dee05962ffc94ca1c))
+
 ## [0.6.0](https://github.com/Mvh18/parlora-tutor/compare/v0.5.0...v0.6.0) (2026-12-21)
 
 
