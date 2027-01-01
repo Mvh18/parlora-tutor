@@ -73,7 +73,7 @@ services:
   # Optional containerised Ollama: `docker compose --profile ollama up`, then set
   # PARLORA_LLM__BASE_URL=http://ollama:11434. Stop a native Ollama first: both use 11434.
   ollama:
-    image: ollama/ollama:0.40.18@sha256:1cabd20e1762a7a8444bf4a7110b346d923cd77ab6c97c984434140638c913ec
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     profiles: [ollama]
     ports:
       - "127.0.0.1:11434:11434"
