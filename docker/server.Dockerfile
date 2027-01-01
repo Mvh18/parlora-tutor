@@ -13,7 +13,7 @@
 # out-of-vocabulary words as a separate GPL-3.0 process (ADR 0004). Model weights
 # are never baked in: they live in a named volume mounted at /models.
 
-FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim@sha256:a3fdff607889036fef414975e3701d14a2b6734ffec10cbdd5ce60d2b6c8853a AS base
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.12-trixie-slim@sha256:fd279291e8bc9a27f105c097ecb4827625ef874b142a214bad13304dbeaaab91 AS base
 
 ENV PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
